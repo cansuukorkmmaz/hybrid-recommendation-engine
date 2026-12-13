@@ -310,6 +310,16 @@ mypy
 CI runs linting, type checks and the test suite on Ubuntu **and Windows** for Python 3.11–3.13,
 then builds the Docker image and smoke-tests the running container.
 
+## Used by
+
+[ShopSense](https://github.com/cansuukorkmmaz/shopsense) is a Java 21 / Spring Boot e-commerce
+backend that runs this engine as a microservice. It sends views, add-to-cart events and purchases
+to `POST /api/v1/users/{user_id}/interactions` (weights 1 / 3 / 5), shows personalised products
+from `GET /api/v1/users/{user_id}/recommendations` and "customers also liked" lists from
+`GET /api/v1/items/{item_id}/similar`. Calls go through timeouts, a retry and a Resilience4j
+circuit breaker; when the engine is unavailable, ShopSense falls back to popular products. Its
+Docker Compose setup builds this repository directly, so the whole system starts with one command.
+
 ## Limitations and next steps
 
 - Live feedback is kept in memory per process; a production deployment would write events to a
