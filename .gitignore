@@ -1,0 +1,41 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+/build/
+/dist/
+*.whl
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Tooling caches & reports ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# --- Project outputs (generated, never committed) ---
+/data/
+/artifacts/
+/reports/
+*.joblib
+
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

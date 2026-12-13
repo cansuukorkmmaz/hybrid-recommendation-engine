@@ -1,0 +1,30 @@
+# Hybrid recommendation engine - model configuration.
+# Every key is optional; omitted values fall back to the defaults in
+# src/hybridrec/models/factory.py and each component's constructor.
+
+[hybrid]
+# Relative importance of each component (normalised internally).
+# A weight of 0 disables a component (the content model is always built
+# because it powers explanations and diversity re-ranking).
+weights = { svd = 0.5, item_knn = 0.2, content = 0.2, popularity = 0.1 }
+# Scale collaborative weights by n_u / (n_u + confidence_shrinkage) so users
+# with little history rely more on content similarity and popularity.
+adaptive = true
+confidence_shrinkage = 5.0
+
+[components.popularity]
+# half_life_days = 30      # uncomment to favour recently popular items
+
+[components.content]
+category_weight = 1.0
+tag_weight = 0.7
+text_weight = 0.4
+
+[components.item_knn]
+n_neighbors = 50
+shrinkage = 10.0
+
+[components.svd]
+n_factors = 64
+n_iter = 7
+random_state = 42

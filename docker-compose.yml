@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    image: hybrid-recommendation-engine:latest
+    ports:
+      - "8000:8000"
+    environment:
+      HYBRIDREC_MAX_K: "100"
+      # HYBRIDREC_API_KEY: "change-me"
+    # To serve a model you trained locally, uncomment:
+    # volumes:
+    #   - ./artifacts:/app/artifacts:ro
+    restart: unless-stopped

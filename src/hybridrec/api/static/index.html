@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid Recommendation Engine - Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #677085; --line: #e3e6ec;
+    --accent: #3b5bdb; --svd: #3b5bdb; --item_knn: #7048e8; --content: #0ca678; --popularity: #f59f00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { padding: 18px 28px; background: var(--panel); border-bottom: 1px solid var(--line);
+           display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; }
+  header span { color: var(--muted); font-size: 13px; }
+  header a { margin-left: auto; color: var(--accent); font-size: 13px; text-decoration: none; }
+  main { display: grid; grid-template-columns: 290px 1fr; gap: 22px; padding: 22px 28px;
+         max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+           padding: 18px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+          text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  select, input[type=text], input[type=password], input[type=number] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px;
+    font: inherit; background: #fff; }
+  input[type=range] { width: 100%; }
+  button { font: inherit; border: 0; border-radius: 7px; padding: 9px 14px; cursor: pointer;
+           background: var(--accent); color: #fff; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line);
+                 padding: 5px 10px; font-size: 13px; }
+  .legend { display: grid; gap: 6px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+              margin-right: 8px; vertical-align: -1px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+  .chip { background: #eef1f6; border-radius: 99px; padding: 3px 10px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .card h3 { font-size: 15px; margin: 0; }
+  .cats { font-size: 12px; color: var(--muted); }
+  .bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: #eef1f6; }
+  .why { font-size: 13px; color: var(--ink); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .score { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+  .similar { margin-top: 22px; }
+  .error { color: #c92a2a; font-size: 14px; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hybrid Recommendation Engine</h1>
+  <span>collaborative filtering + content-based filtering + popularity</span>
+  <a href="/docs">API docs &rarr;</a>
+</header>
+<main>
+  <aside class="panel">
+    <label for="user">User</label>
+    <select id="user"></select>
+    <label for="k">Number of items</label>
+    <input id="k" type="number" min="1" max="50" value="12">
+    <label for="diversity">Diversity <span id="divval">0.0</span></label>
+    <input id="diversity" type="range" min="0" max="1" step="0.1" value="0">
+    <label for="category">Category filter (optional)</label>
+    <input id="category" type="text" placeholder="e.g. Sci-Fi">
+    <label for="apikey">API key (only if enabled)</label>
+    <input id="apikey" type="password" autocomplete="off">
+    <div style="margin-top:16px"><button id="go">Recommend</button></div>
+    <div class="legend" id="legend"></div>
+  </aside>
+  <section>
+    <div id="status" class="meta"></div>
+    <h2>Recent history</h2>
+    <div id="history" class="chips"></div>
+    <h2>Recommended for this user</h2>
+    <div id="recs" class="grid"></div>
+    <div id="similar" class="similar"></div>
+  </section>
+</main>
+<script>
+const COLORS = {svd: "var(--svd)", item_knn: "var(--item_knn)", content: "var(--content)",
+                popularity: "var(--popularity)"};
+const LABELS = {svd: "Matrix factorisation (SVD)", item_knn: "Item-kNN", content: "Content (TF-IDF)",
+                popularity: "Popularity"};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;",
+  '"': "&quot;", "'": "&#39;"}[c]));
+
+async function api(path, options = {}) {
+  const headers = {"Content-Type": "application/json"};
+  if ($("apikey").value) headers["X-API-Key"] = $("apikey").value;
+  const res = await fetch(path, {...options, headers});
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail ? JSON.stringify(body.detail) : res.statusText);
+  return body;
+}
+
+function bar(contrib) {
+  const total = Object.values(contrib).reduce((a, b) => a + b, 0) || 1;
+  return `<div class="bar" title="${esc(Object.entries(contrib).map(([k, v]) =>
+      `${LABELS[k] || k}: ${(v / total * 100).toFixed(0)}%`).join(" | "))}">` +
+    Object.entries(contrib).map(([k, v]) =>
+      `<span style="width:${Math.max(0, v) * 100}%;background:${COLORS[k] || "#999"}"></span>`
+    ).join("") + "</div>";
+}
+
+function card(item, actions = true) {
+  return `<div class="card">
+    <div class="row"><h3>${esc(item.title)}</h3><span class="score">${item.score.toFixed(3)}</span></div>
+    <div class="cats">${esc(item.categories.join(" · "))}</div>
+    ${item.contributions && Object.keys(item.contributions).length ? bar(item.contributions) : ""}
+    ${item.explanation ? `<div class="why">${esc(item.explanation.message)}</div>` : ""}
+    ${actions ? `<div class="row">
+      <button class="ghost" data-like="${esc(item.item_id)}">&#128077; Like</button>
+      <button class="ghost" data-similar="${esc(item.item_id)}">More like this</button></div>` : ""}
+  </div>`;
+}
+
+async function loadUsers() {
+  const {users} = await api("/api/v1/users?limit=100");
+  $("user").innerHTML = users.map((u) => `<option>${esc(u)}</option>`).join("") +
+    `<option value="new-visitor">new-visitor (cold start)</option>`;
+}
+
+async function recommend() {
+  const user = $("user").value;
+  $("similar").innerHTML = "";
+  const params = new URLSearchParams({k: $("k").value, diversity: $("diversity").value});
+  if ($("category").value.trim()) params.append("categories", $("category").value.trim());
+  try {
+    const [res, history] = await Promise.all([
+      api(`/api/v1/users/${encodeURIComponent(user)}/recommendations?${params}`),
+      api(`/api/v1/users/${encodeURIComponent(user)}/history?limit=12`).catch(() => []),
+    ]);
+    $("status").textContent = `Strategy: ${res.strategy} · history size: ${res.history_size}`;
+    $("history").innerHTML = history.length
+      ? history.map((h) => `<span class="chip">${esc(h.title)}</span>`).join("")
+      : `<span class="empty">No history yet - showing popular items.</span>`;
+    $("recs").innerHTML = res.items.length ? res.items.map((i) => card(i)).join("")
+      : `<span class="empty">No items match the filters.</span>`;
+  } catch (e) {
+    $("status").innerHTML = `<span class="error">${esc(e.message)}</span>`;
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const like = e.target.closest("[data-like]");
+  const similar = e.target.closest("[data-similar]");
+  try {
+    if (like) {
+      await api(`/api/v1/users/${encodeURIComponent($("user").value)}/interactions`,
+                {method: "POST", body: JSON.stringify({item_id: like.dataset.like, weight: 5})});
+      await recommend();
+    } else if (similar) {
+      const res = await api(`/api/v1/items/${encodeURIComponent(similar.dataset.similar)}/similar?k=6`);
+      const item = await api(`/api/v1/items/${encodeURIComponent(similar.dataset.similar)}`);
+      $("similar").innerHTML = `<h2>More like "${esc(item.title)}"</h2><div class="grid">` +
+        res.items.map((i) => card(i, false)).join("") + "</div>";
+      $("similar").scrollIntoView({behavior: "smooth"});
+    }
+  } catch (err) {
+    $("status").innerHTML = `<span class="error">${esc(err.message)}</span>`;
+  }
+});
+
+$("diversity").addEventListener("input", () => $("divval").textContent =
+  Number($("diversity").value).toFixed(1));
+$("go").addEventListener("click", recommend);
+$("user").addEventListener("change", recommend);
+$("legend").innerHTML = Object.entries(LABELS).map(([k, v]) =>
+  `<div><i style="background:${COLORS[k]}"></i>${v}</div>`).join("");
+loadUsers().then(recommend).catch((e) =>
+  $("status").innerHTML = `<span class="error">${esc(e.message)}</span>`);
+</script>
+</body>
+</html>
